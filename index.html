@@ -65,8 +65,6 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;background
 </header>
 <main>
   <div class="card">
-    <label>PIN (the cloud encryption PIN)</label>
-    <input id="pin" type="password" inputmode="numeric" placeholder="PIN" value="">
     <div id="codeSt" style="margin-top:10px;font-size:13px;color:#555"></div>
   </div>
 
@@ -203,8 +201,11 @@ function loadCodes(){
  }catch(e){}
 }
 function saveCodes(){
- CFG.soap.url=($('code-soap').value||'').trim();
- CFG.shift.url=($('code-shift').value||'').trim();
+ var ts=($('code-soap').value||'').trim(), th=($('code-shift').value||'').trim();
+ if(ts)CFG.soap.url=ts;
+ if(th)CFG.shift.url=th;
+ /* the codes are entered once and never shown again */
+ $('code-soap').value=''; $('code-shift').value='';
  try{localStorage.setItem(CODE_KEY,JSON.stringify({soap:CFG.soap.url,shift:CFG.shift.url}))}catch(e){}
 }
 var KEY='labdata_pin_v1';
@@ -217,22 +218,22 @@ async function key(saltB64,pin){
 }
 async function pull(url,pin){
  if(!url)throw new Error('Enter the cloud code first');
- if(!pin)throw new Error('Enter the cloud PIN first');
  var r=await fetch(url+'?cb='+Date.now(),{cache:'no-store'});
  if(!r.ok)throw new Error('HTTP '+r.status+' reading the cloud');
  var body=await r.json();
- if(!body||body.enc!=='aesgcm')throw new Error('the cloud document is not encrypted');
+ if(!body)throw new Error('the cloud document is empty');
+ /* no PIN any more: the cloud copy is plain JSON. An older encrypted copy still
+    opens with a PIN if one is typed. */
+ if(typeof body.plain==='string'){try{return{body:body,plain:JSON.parse(body.plain)}}catch(e){throw new Error('the cloud copy cannot be read')}}
+ if(body.enc!=='aesgcm')return{body:body,plain:body};
+ if(!pin)throw new Error('this copy is still encrypted - the old PIN is needed once');
  var k=await key(body.salt,pin);
  var pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(body.iv)},k,unb64(body.ct));
  return{body:body,plain:JSON.parse(new TextDecoder().decode(pt))};
 }
 async function push(url,body,plain,pin){
  if(!url)throw new Error('Enter the cloud code first');
- if(!pin)throw new Error('Enter the cloud PIN first');
- var k=await key(body.salt,pin);                 /* the same salt - the apps keep it */
- var iv=crypto.getRandomValues(new Uint8Array(12));
- var ct=await crypto.subtle.encrypt({name:'AES-GCM',iv:iv},k,new TextEncoder().encode(JSON.stringify(plain)));
- var out={v:body.v||1,sv:body.sv,enc:'aesgcm',salt:body.salt,iv:b64(iv),ct:b64(new Uint8Array(ct))};
+ var out={v:(body&&body.v)||1,sv:(body&&body.sv),plain:JSON.stringify(plain)};   /* plain text, no PIN, no encryption */
  var r=await fetch(url,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(out)});
  if(!r.ok)throw new Error('HTTP '+r.status+' writing the cloud');
  return out;
@@ -269,7 +270,7 @@ function backup(app,plain){try{localStorage.setItem('labdata_bak_'+app,JSON.stri
 async function undo(app){
  var raw=localStorage.getItem('labdata_bak_'+app);
  if(!raw){msg('There is no saved backup on this phone.','bad');return}
- var c=CFG[app],p=pin(); if(!p){msg('Enter the cloud PIN first.','bad');return}
+ var c=CFG[app],p='';
  if(!confirm('Put the cloud back to the version from before the last change?'))return;
  msg('Restoring...','busy');
  try{
@@ -294,7 +295,7 @@ async function doLine(){
  var pfx='l'+ln+'s'+sh+'b'+bt;
  var vals=($('o-w').value||'').split(',').map(function(s){return s.trim()}).filter(function(s){return s!==''});
  var fix=$('o-fix').checked;
- var c=CFG.soap,p=pin(); if(!p){msg('Enter the cloud PIN first.','bad');return}
+ var c=CFG.soap,p='';
  var lines=[];
  vals.forEach(function(v,i){lines.push('weight '+(i+1)+' = '+(fix?paper(v):v))});
  var extra={};
@@ -334,7 +335,7 @@ async function doSettings(){
  var map={chl:'q-chl',chlv:'q-chlv',gly:'q-gly',glyv:'q-glyv',tmp:'q-tmp',tmpv:'q-tmpv',amin:'q-amin',amax:'q-amax'},vals={},any=false;
  for(var k in map){var v=val(map[k]);if(v!==null){vals[k]=v;any=true}}
  if(!any){msg('Fill at least one value.','bad');return}
- var c=CFG.soap,p=pin(); if(!p){msg('Enter the cloud PIN first.','bad');return}
+ var c=CFG.soap,p='';
  if(!confirm('Save these line settings to the cloud?\n\nshift '+sh+' - line '+ln+'\n'+JSON.stringify(vals)))return;
  msg('Saving...','busy');
  try{
@@ -356,7 +357,7 @@ async function doShiftSettings(){
  if(val('d-var')!==null){vals['var'+sh]=$('d-var').value;any=true}
  if(val('d-tests')!==null){vals['tests'+sh]=$('d-tests').value;any=true}
  if(!any){msg('Fill at least one value.','bad');return}
- var c=CFG.soap,p=pin(); if(!p){msg('Enter the cloud PIN first.','bad');return}
+ var c=CFG.soap,p='';
  if(!confirm('Save these shift settings to the cloud?\n\nshift '+sh+'\n'+JSON.stringify(vals)))return;
  msg('Saving...','busy');
  try{
@@ -401,7 +402,7 @@ async function doShift(){
  var vals={rm:val('s-rm'),rf:val('s-rf'),pm:val('s-pm'),pf:val('s-pf'),cl:val('s-cl'),gly:val('s-gly'),edta:val('s-edta'),tfm:val('s-tfm')};
  var any=Object.keys(vals).some(function(k){return vals[k]!==null});
  if(!any){msg('Fill at least one value first.','bad');return}
- var c=CFG.shift,p=pin(); if(!p){msg('Enter the cloud PIN first.','bad');return}
+ var c=CFG.shift,p='';
  if(!confirm('Save these values to the cloud for shift '+s+' hour '+hour+':00?\n\n'+JSON.stringify(vals)+'\n\n(the other values of that hour stay as they are)'))return;
  msg('Saving...','busy');
  try{
@@ -419,7 +420,7 @@ async function doShift(){
 async function doRead(){
  msg('Reading...','busy');
  try{
-  var c=CFG[CFG.tab]==='soap'?CFG.soap:CFG.shift,p=pin(); if(!p){msg('Enter the cloud PIN first.','bad');return}
+  var c=CFG[CFG.tab]==='soap'?CFG.soap:CFG.shift,p='';
   var got=await pull(c.url,p);
   var d=$('dump');d.style.display='block';
   d.textContent=JSON.stringify(got.plain,null,1);
