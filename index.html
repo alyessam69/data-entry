@@ -60,6 +60,10 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;background
   <div class="card">
     <label>PIN (the cloud encryption PIN)</label>
     <input id="pin" type="password" inputmode="numeric" placeholder="PIN" value="">
+    <label style="margin-top:10px">Soap cloud code (the URL you paste once on this device)</label>
+    <textarea id="code-soap" rows="2" spellcheck="false" placeholder="paste the soap cloud code"></textarea>
+    <label style="margin-top:10px">Shift cloud code (the URL you paste once on this device)</label>
+    <textarea id="code-shift" rows="2" spellcheck="false" placeholder="paste the shift cloud code"></textarea>
   </div>
 
   <!-- ================= SOAP ================= -->
@@ -166,9 +170,21 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;background
 <script>
 /* ---------------- config ---------------- */
 var CFG={
- shift:{url:'https://soap-lab-shift-sync-default-rtdb.europe-west1.firebasedatabase.app/lab/shift-40266e02ffb7ac507bcc846a.json'},
- soap:{url:'https://soap-lab-shift-sync-default-rtdb.europe-west1.firebasedatabase.app/lab/soap-pro-v2-9f8e4d2c1b7a6053e4d89a12.json'}
+ shift:{url:''},
+ soap:{url:''}
 };
+var CODE_KEY='labdata_code_v1';
+function loadCodes(){
+ try{
+  var o=JSON.parse(localStorage.getItem(CODE_KEY)||'{}')||{};
+  CFG.soap.url=(o.soap||'').trim();CFG.shift.url=(o.shift||'').trim();
+ }catch(e){}
+}
+function saveCodes(){
+ CFG.soap.url=($('code-soap').value||'').trim();
+ CFG.shift.url=($('code-shift').value||'').trim();
+ try{localStorage.setItem(CODE_KEY,JSON.stringify({soap:CFG.soap.url,shift:CFG.shift.url}))}catch(e){}
+}
 var KEY='labdata_pin_v1';
 /* ---------------- crypto helpers ---------------- */
 function b64(b){var s='',i;for(i=0;i<b.length;i++)s+=String.fromCharCode(b[i]);return btoa(s)}
@@ -178,6 +194,7 @@ async function key(saltB64,pin){
  return crypto.subtle.deriveKey({name:'PBKDF2',salt:unb64(saltB64),iterations:120000,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 }
 async function pull(url,pin){
+ if(!url)throw new Error('Enter the cloud code first');
  if(!pin)throw new Error('Enter the cloud PIN first');
  var r=await fetch(url+'?cb='+Date.now(),{cache:'no-store'});
  if(!r.ok)throw new Error('HTTP '+r.status+' reading the cloud');
@@ -188,6 +205,7 @@ async function pull(url,pin){
  return{body:body,plain:JSON.parse(new TextDecoder().decode(pt))};
 }
 async function push(url,body,plain,pin){
+ if(!url)throw new Error('Enter the cloud code first');
  if(!pin)throw new Error('Enter the cloud PIN first');
  var k=await key(body.salt,pin);                 /* the same salt - the apps keep it */
  var iv=crypto.getRandomValues(new Uint8Array(12));
@@ -402,6 +420,11 @@ $('undo-shift').onclick=function(){undo('shift')};$('undo-soap').onclick=functio
 $('read').onclick=doRead;
 try{var sp=localStorage.getItem(KEY);if(sp)$('pin').value=sp}catch(e){}
 $('pin').onchange=function(){try{localStorage.setItem(KEY,$('pin').value)}catch(e){}};
+loadCodes();
+$('code-soap').value=CFG.soap.url;
+$('code-shift').value=CFG.shift.url;
+$('code-soap').onchange=saveCodes;
+$('code-shift').onchange=saveCodes;
 function showVarBox(){
  var l3=$('o-line').value==='3';
  $('o-varbox').hidden=!l3;
