@@ -60,10 +60,7 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;background
   <div class="card">
     <label>PIN (the cloud encryption PIN)</label>
     <input id="pin" type="password" inputmode="numeric" placeholder="PIN" value="">
-    <label style="margin-top:10px">Soap cloud code (the URL you paste once on this device)</label>
-    <textarea id="code-soap" rows="2" spellcheck="false" placeholder="paste the soap cloud code"></textarea>
-    <label style="margin-top:10px">Shift cloud code (the URL you paste once on this device)</label>
-    <textarea id="code-shift" rows="2" spellcheck="false" placeholder="paste the shift cloud code"></textarea>
+    <div id="codeSt" style="margin-top:10px;font-size:13px;color:#555"></div>
   </div>
 
   <!-- ================= SOAP ================= -->
@@ -174,10 +171,28 @@ var CFG={
  soap:{url:''}
 };
 var CODE_KEY='labdata_code_v1';
+
+/* ---- one code for every app on this origin ----
+   The soap app is the only place it is pasted. Everything else reads this key. */
+function instinctSharedCodes(){
+  var out={};
+  try{
+    var raw=(localStorage.getItem('instinct_sync_all')||'').trim();
+    if(!raw)return out;
+    if(raw.charAt(0)==='{'){try{var o=JSON.parse(raw);Object.keys(o).forEach(function(k){if(typeof o[k]==='string'&&o[k].trim())out[String(k).trim().toLowerCase()]=o[k].trim();});}catch(e){}}
+    else raw.split(/[\n|,]+/).forEach(function(part){
+      var i=part.indexOf('=');
+      if(i>0)out[part.slice(0,i).trim().toLowerCase()]=part.slice(i+1).trim();
+    });
+  }catch(e){}
+  return out;
+}
+
 function loadCodes(){
  try{
   var o=JSON.parse(localStorage.getItem(CODE_KEY)||'{}')||{};
-  CFG.soap.url=(o.soap||'').trim();CFG.shift.url=(o.shift||'').trim();
+  var sh=instinctSharedCodes();
+  CFG.soap.url=(sh.soap||o.soap||'').trim();CFG.shift.url=(sh.shift||o.shift||'').trim();
  }catch(e){}
 }
 function saveCodes(){
@@ -421,10 +436,11 @@ $('read').onclick=doRead;
 try{var sp=localStorage.getItem(KEY);if(sp)$('pin').value=sp}catch(e){}
 $('pin').onchange=function(){try{localStorage.setItem(KEY,$('pin').value)}catch(e){}};
 loadCodes();
-$('code-soap').value=CFG.soap.url;
-$('code-shift').value=CFG.shift.url;
-$('code-soap').onchange=saveCodes;
-$('code-shift').onchange=saveCodes;
+(function(){
+ var el=$('codeSt'); if(!el)return;
+ var ok=!!(CFG.soap.url&&CFG.shift.url);
+ el.textContent=ok?'Sync code: set on this device.':'Sync code: not set - open the soap app and paste it once, it applies to every app.';
+})();
 function showVarBox(){
  var l3=$('o-line').value==='3';
  $('o-varbox').hidden=!l3;
