@@ -58,8 +58,8 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;background
 </header>
 <main>
   <div class="card">
-    <label>PIN (the cloud encryption PIN - default 2780)</label>
-    <input id="pin" type="text" inputmode="numeric" value="2780">
+    <label>PIN (the cloud encryption PIN)</label>
+    <input id="pin" type="password" inputmode="numeric" placeholder="PIN" value="">
   </div>
 
   <!-- ================= SOAP ================= -->
@@ -178,6 +178,7 @@ async function key(saltB64,pin){
  return crypto.subtle.deriveKey({name:'PBKDF2',salt:unb64(saltB64),iterations:120000,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 }
 async function pull(url,pin){
+ if(!pin)throw new Error('Enter the cloud PIN first');
  var r=await fetch(url+'?cb='+Date.now(),{cache:'no-store'});
  if(!r.ok)throw new Error('HTTP '+r.status+' reading the cloud');
  var body=await r.json();
@@ -187,6 +188,7 @@ async function pull(url,pin){
  return{body:body,plain:JSON.parse(new TextDecoder().decode(pt))};
 }
 async function push(url,body,plain,pin){
+ if(!pin)throw new Error('Enter the cloud PIN first');
  var k=await key(body.salt,pin);                 /* the same salt - the apps keep it */
  var iv=crypto.getRandomValues(new Uint8Array(12));
  var ct=await crypto.subtle.encrypt({name:'AES-GCM',iv:iv},k,new TextEncoder().encode(JSON.stringify(plain)));
@@ -199,7 +201,7 @@ async function push(url,body,plain,pin){
 function $(id){return document.getElementById(id)}
 function val(id){var v=$(id).value;return v===''||v===null?null:v}
 function num(v){var n=parseFloat(v);return isNaN(n)?null:n}
-function pin(){return ($('pin').value||'2780').trim()}
+function pin(){return ($('pin').value||'').trim()}
 function msg(t,kind){$('msg').innerHTML='<div class="msg '+(kind||'busy')+'">'+t+'</div>'}
 function paper(v){
  var s=String(v).trim(),dec=(s.split('.')[1]||'').length;
@@ -227,7 +229,7 @@ function backup(app,plain){try{localStorage.setItem('labdata_bak_'+app,JSON.stri
 async function undo(app){
  var raw=localStorage.getItem('labdata_bak_'+app);
  if(!raw){msg('There is no saved backup on this phone.','bad');return}
- var c=CFG[app],p=pin();
+ var c=CFG[app],p=pin(); if(!p){msg('Enter the cloud PIN first.','bad');return}
  if(!confirm('Put the cloud back to the version from before the last change?'))return;
  msg('Restoring...','busy');
  try{
@@ -252,7 +254,7 @@ async function doLine(){
  var pfx='l'+ln+'s'+sh+'b'+bt;
  var vals=($('o-w').value||'').split(',').map(function(s){return s.trim()}).filter(function(s){return s!==''});
  var fix=$('o-fix').checked;
- var c=CFG.soap,p=pin();
+ var c=CFG.soap,p=pin(); if(!p){msg('Enter the cloud PIN first.','bad');return}
  var lines=[];
  vals.forEach(function(v,i){lines.push('weight '+(i+1)+' = '+(fix?paper(v):v))});
  var extra={};
@@ -292,7 +294,7 @@ async function doSettings(){
  var map={chl:'q-chl',chlv:'q-chlv',gly:'q-gly',glyv:'q-glyv',tmp:'q-tmp',tmpv:'q-tmpv',amin:'q-amin',amax:'q-amax'},vals={},any=false;
  for(var k in map){var v=val(map[k]);if(v!==null){vals[k]=v;any=true}}
  if(!any){msg('Fill at least one value.','bad');return}
- var c=CFG.soap,p=pin();
+ var c=CFG.soap,p=pin(); if(!p){msg('Enter the cloud PIN first.','bad');return}
  if(!confirm('Save these line settings to the cloud?\n\nshift '+sh+' - line '+ln+'\n'+JSON.stringify(vals)))return;
  msg('Saving...','busy');
  try{
@@ -314,7 +316,7 @@ async function doShiftSettings(){
  if(val('d-var')!==null){vals['var'+sh]=$('d-var').value;any=true}
  if(val('d-tests')!==null){vals['tests'+sh]=$('d-tests').value;any=true}
  if(!any){msg('Fill at least one value.','bad');return}
- var c=CFG.soap,p=pin();
+ var c=CFG.soap,p=pin(); if(!p){msg('Enter the cloud PIN first.','bad');return}
  if(!confirm('Save these shift settings to the cloud?\n\nshift '+sh+'\n'+JSON.stringify(vals)))return;
  msg('Saving...','busy');
  try{
@@ -359,7 +361,7 @@ async function doShift(){
  var vals={rm:val('s-rm'),rf:val('s-rf'),pm:val('s-pm'),pf:val('s-pf'),cl:val('s-cl'),gly:val('s-gly'),edta:val('s-edta'),tfm:val('s-tfm')};
  var any=Object.keys(vals).some(function(k){return vals[k]!==null});
  if(!any){msg('Fill at least one value first.','bad');return}
- var c=CFG.shift,p=pin();
+ var c=CFG.shift,p=pin(); if(!p){msg('Enter the cloud PIN first.','bad');return}
  if(!confirm('Save these values to the cloud for shift '+s+' hour '+hour+':00?\n\n'+JSON.stringify(vals)+'\n\n(the other values of that hour stay as they are)'))return;
  msg('Saving...','busy');
  try{
@@ -377,7 +379,7 @@ async function doShift(){
 async function doRead(){
  msg('Reading...','busy');
  try{
-  var c=CFG[CFG.tab]==='soap'?CFG.soap:CFG.shift,p=pin();
+  var c=CFG[CFG.tab]==='soap'?CFG.soap:CFG.shift,p=pin(); if(!p){msg('Enter the cloud PIN first.','bad');return}
   var got=await pull(c.url,p);
   var d=$('dump');d.style.display='block';
   d.textContent=JSON.stringify(got.plain,null,1);
